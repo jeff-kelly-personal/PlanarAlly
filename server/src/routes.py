@@ -5,7 +5,7 @@ import aiohttp
 from aiohttp import web
 
 from .api import http
-from .api.http import auth, mods, notifications, rooms, server, users, version
+from .api.http import assets, auth, mods, notifications, rooms, server, users, version
 from .app import app as main_app
 from .config import cfg
 from .storage import get_storage
@@ -50,7 +50,8 @@ async def root_dev(request):
 
 storage = get_storage()
 if isinstance(storage, LocalStorageBackend):
-    main_app.router.add_static(f"{subpath}/static/assets", storage.assets_dir)
+    # Custom handler so extensionless hash files (esp. webm/mp4 maps) get a real MIME type.
+    assets.register_asset_routes(main_app, storage, subpath)
 main_app.router.add_get(f"{subpath}/static/mods-dev/{{tag}}/{{filepath:.+}}", mods.serve_dev)
 main_app.router.add_static(f"{subpath}/static", STATIC_DIR)
 main_app.router.add_get(f"{subpath}/api/auth", auth.is_authed)

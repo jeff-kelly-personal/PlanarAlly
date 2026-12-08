@@ -31,6 +31,9 @@ export interface ShapeOptions {
     ambientBarrier: boolean;
 
     mirrored: boolean;
+
+    // Fork: animated map / assetrect media (HTMLVideoElement + RAF redraw)
+    mediaKind: "image" | "video";
 }
 
 export interface ServerShapeOptions extends ShapeOptions {

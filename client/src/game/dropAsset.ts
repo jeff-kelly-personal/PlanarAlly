@@ -170,46 +170,74 @@ export async function dropAsset(
         (coreStore.state.assetUrlBase === null || !data.imageSource.startsWith(coreStore.state.assetUrlBase))
     )
         return;
-    const image = document.createElement("img");
     const uuid = uuidv4();
-    image.src = data.imageSource;
     const assetHash = data.imageSource.split("/").pop()!;
-
     const layer = floorState.currentLayer.value!;
 
+    const finish = (media: HTMLImageElement | HTMLVideoElement): Asset => {
+        const pixelW = media instanceof HTMLVideoElement ? media.videoWidth || media.width : media.width;
+        const pixelH = media instanceof HTMLVideoElement ? media.videoHeight || media.height : media.height;
+        const asset = new Asset(
+            media,
+            position,
+            dimensions?.width ?? l2gz(pixelW),
+            dimensions?.height ?? l2gz(pixelH),
+            data.assetId,
+            assetHash,
+            { uuid, loaded: true },
+        );
+        if (media instanceof HTMLVideoElement) {
+            asset.options = { ...asset.options, mediaKind: "video" };
+        }
+
+        asset.setLayer(layer.floor, layer.name); // set this early to avoid conflicts
+
+        if (locationSettingsState.raw.useGrid.value) {
+            const gridType = locationSettingsState.raw.gridType.value;
+            asset.refPoint = snapPointToGrid(asset.refPoint, gridType, {
+                snapDistance: Number.MAX_VALUE,
+            })[0];
+        }
+
+        accessSystem.addAccess(
+            asset.id,
+            playerSystem.getCurrentPlayer()!.name,
+            { edit: true, movement: true, vision: true },
+            UI_SYNC,
+        );
+
+        layer.addShape(asset, SyncMode.FULL_SYNC, InvalidationMode.WITH_LIGHT);
+        return asset;
+    };
+
     return new Promise((resolve) => {
+        const image = document.createElement("img");
+        image.src = data.imageSource;
         image.addEventListener(
             "load",
             () => {
-                const asset = new Asset(
-                    image,
-                    position,
-                    dimensions?.width ?? l2gz(image.width),
-                    dimensions?.height ?? l2gz(image.height),
-                    data.assetId,
-                    assetHash,
-                    { uuid },
+                resolve(finish(image));
+            },
+            { once: true },
+        );
+        image.addEventListener(
+            "error",
+            () => {
+                const video = document.createElement("video");
+                video.muted = true;
+                video.loop = true;
+                video.playsInline = true;
+                video.autoplay = true;
+                video.preload = "auto";
+                video.src = data.imageSource;
+                void video.play().catch(() => undefined);
+                video.addEventListener(
+                    "loadeddata",
+                    () => {
+                        resolve(finish(video));
+                    },
+                    { once: true },
                 );
-
-                asset.setLayer(layer.floor, layer.name); // set this early to avoid conflicts
-
-                if (locationSettingsState.raw.useGrid.value) {
-                    const gridType = locationSettingsState.raw.gridType.value;
-                    asset.refPoint = snapPointToGrid(asset.refPoint, gridType, {
-                        snapDistance: Number.MAX_VALUE,
-                    })[0];
-                }
-
-                accessSystem.addAccess(
-                    asset.id,
-                    playerSystem.getCurrentPlayer()!.name,
-                    { edit: true, movement: true, vision: true },
-                    UI_SYNC,
-                );
-
-                layer.addShape(asset, SyncMode.FULL_SYNC, InvalidationMode.WITH_LIGHT);
-
-                resolve(asset);
             },
             { once: true },
         );

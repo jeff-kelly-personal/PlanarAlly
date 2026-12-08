@@ -9,13 +9,15 @@ import { floorSystem } from "../../systems/floors";
 import type { ShapeProperties } from "../../systems/properties/types";
 
 import { BaseRect } from "./baseRect";
+import { type AssetMedia, bindMediaLoad, createAssetMedia, isVideoMediaKind } from "./media";
 
 export abstract class IImage extends BaseRect {
-    img: HTMLImageElement;
+    img: AssetMedia;
     #loaded: boolean;
+    #raf = 0;
 
     constructor(
-        img: HTMLImageElement,
+        img: AssetMedia,
         topleft: GlobalPoint,
         w: number,
         h: number,
@@ -32,9 +34,11 @@ export abstract class IImage extends BaseRect {
         this.img = img;
         this.#loaded = options?.loaded ?? true;
         if (!this.#loaded) {
-            this.img.onload = () => {
+            bindMediaLoad(this.img, () => {
                 this.setLoaded();
-            };
+            });
+        } else if (this.img instanceof HTMLVideoElement) {
+            this.#startVideoLoop();
         }
     }
 
@@ -52,6 +56,7 @@ export abstract class IImage extends BaseRect {
 
         floorSystem.invalidateLightAllFloors();
         this.#loaded = true;
+        this.#startVideoLoop();
     }
 
     resizeH(h: number, keepAspectratio: boolean): void {
@@ -99,11 +104,44 @@ export abstract class IImage extends BaseRect {
         super.drawPost(ctx, lightRevealRender);
     }
 
-    protected changeImage(src: string): void {
+    /** Replace the backing media element (used when promoting a failed image to video). */
+    replaceMedia(media: AssetMedia): void {
+        this.#stopVideoLoop();
+        this.img = media;
         this.#loaded = false;
-        this.img.src = src;
-        this.img.onload = () => {
+        bindMediaLoad(media, () => {
             this.setLoaded();
+        });
+    }
+
+    protected changeImage(src: string, mediaKind?: unknown): void {
+        this.#stopVideoLoop();
+        this.#loaded = false;
+        const preferVideo = isVideoMediaKind(mediaKind) || isVideoMediaKind(this.options?.mediaKind);
+        this.img = createAssetMedia(src, this.w, this.h, { mediaKind: preferVideo ? "video" : mediaKind });
+        bindMediaLoad(this.img, () => {
+            this.setLoaded();
+        });
+    }
+
+    #startVideoLoop(): void {
+        if (!(this.img instanceof HTMLVideoElement)) return;
+        this.#stopVideoLoop();
+        const tick = (): void => {
+            if (!(this.img instanceof HTMLVideoElement)) return;
+            this.layer?.invalidate(true);
+            this.#raf = requestAnimationFrame(tick);
         };
+        this.#raf = requestAnimationFrame(tick);
+        void this.img.play().catch(() => {
+            /* ignore autoplay rejection; RAF still redraws once playback starts */
+        });
+    }
+
+    #stopVideoLoop(): void {
+        if (this.#raf) {
+            cancelAnimationFrame(this.#raf);
+            this.#raf = 0;
+        }
     }
 }

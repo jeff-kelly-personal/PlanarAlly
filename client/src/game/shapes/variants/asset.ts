@@ -18,6 +18,7 @@ import type { AssetRectCompactCore, CompactShapeCore } from "../transformations"
 import type { SHAPE_TYPE } from "../types";
 
 import { IImage } from "./_image";
+import type { AssetMedia } from "./media";
 import { Polygon } from "./polygon";
 
 export class Asset extends IImage implements IAsset {
@@ -28,7 +29,7 @@ export class Asset extends IImage implements IAsset {
     svgData?: { svg: Node; rp: GlobalPoint; paths?: [number, number][][][] }[];
 
     constructor(
-        img: HTMLImageElement,
+        img: AssetMedia,
         topleft: GlobalPoint,
         w: number,
         h: number,
@@ -63,7 +64,7 @@ export class Asset extends IImage implements IAsset {
         this.assetId = subShape.assetId;
         if (this.#assetHash.value !== subShape.assetHash) {
             this.#assetHash.value = subShape.assetHash;
-            this.changeImage(getImageSrcFromHash(subShape.assetHash));
+            this.changeImage(getImageSrcFromHash(subShape.assetHash), this.options?.mediaKind);
         }
     }
 
@@ -106,7 +107,7 @@ export class Asset extends IImage implements IAsset {
     setImage(assetId: AssetId, hash: string, sync: boolean): void {
         this.assetId = assetId;
         this.#assetHash.value = hash;
-        this.changeImage(getImageSrcFromHash(hash));
+        this.changeImage(getImageSrcFromHash(hash), this.options?.mediaKind);
         const uuid = getGlobalId(this.id);
         if (uuid && sync) sendAssetRectImageChange({ uuid, assetHash: hash, assetId });
     }

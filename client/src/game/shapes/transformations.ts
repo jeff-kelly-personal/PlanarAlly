@@ -56,6 +56,11 @@ import { Circle } from "./variants/circle";
 import { CircularToken } from "./variants/circularToken";
 import { FontAwesomeIcon } from "./variants/fontAwesomeIcon";
 import { Line } from "./variants/line";
+import {
+    bindImageWithVideoFallback,
+    createAssetMedia,
+    isVideoMediaKind,
+} from "./variants/media";
 import { Polygon } from "./variants/polygon";
 import { Rect } from "./variants/rect";
 import { Text } from "./variants/text";
@@ -335,15 +340,29 @@ function createShapeInstanceFromCore(compact: CompactForm): IShape | undefined {
             sh = new Text(refPoint, text.text, text.font_size, { uuid });
         } else if (core.type_ === "assetrect") {
             const asset = subShape as AssetRectCompactCore;
-            const img = new Image(asset.width, asset.height);
-            img.src = getImageSrcFromHash(asset.assetHash);
-            const assetInstance = new Asset(img, refPoint, asset.width, asset.height, asset.assetId, asset.assetHash, {
-                uuid,
-            });
+            const src = getImageSrcFromHash(asset.assetHash);
+            const mediaKind = (core.options as { mediaKind?: unknown } | undefined)?.mediaKind;
+            const media = createAssetMedia(src, asset.width, asset.height, { mediaKind });
+            const assetInstance = new Asset(
+                media,
+                refPoint,
+                asset.width,
+                asset.height,
+                asset.assetId,
+                asset.assetHash,
+                {
+                    uuid,
+                    loaded: false,
+                },
+            );
             sh = assetInstance;
-            img.onload = () => {
-                assetInstance.setLoaded();
-            };
+            // Video load is already wired in IImage; stills get a video fallback if decode fails.
+            if (!isVideoMediaKind(mediaKind) && media instanceof HTMLImageElement) {
+                bindImageWithVideoFallback(media, asset.width, asset.height, (ready) => {
+                    if (ready !== media) assetInstance.replaceMedia(ready);
+                    else assetInstance.setLoaded();
+                });
+            }
         } else if (core.type_ === "fontawesome") {
             const fontAwesome = subShape as FontAwesomeCompactCore;
             sh = new FontAwesomeIcon(
