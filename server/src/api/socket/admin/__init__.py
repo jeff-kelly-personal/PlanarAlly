@@ -1,6 +1,8 @@
 import secrets
 from uuid import uuid4
 
+from aiohttp import web
+
 from .... import stats
 from ....api.models.notification import NotificationShow
 from ....api.socket.constants import ADMIN_NS
@@ -20,8 +22,12 @@ def is_admin(user: User) -> bool:
 
 
 @sio.on("connect", namespace=ADMIN_NS)
-async def admin_connect(sid: str, environ):
-    user = await get_authorized_user(environ["aiohttp.request"])
+async def admin_connect(sid: str, environ, _auth=None):
+    try:
+        user = await get_authorized_user(environ["aiohttp.request"])
+    except web.HTTPUnauthorized:
+        await sio.disconnect(sid, ADMIN_NS)
+        return
     if user is None or not is_admin(user):
         await sio.disconnect(sid, ADMIN_NS)
         return

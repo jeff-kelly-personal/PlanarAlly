@@ -18,7 +18,7 @@ from ..models.client import ClientConnected, ClientDisconnected
 
 
 @sio.on("connect", namespace=GAME_NS)
-async def connect(sid, environ):
+async def connect(sid, environ, _auth=None):
     try:
         user = await get_authorized_user(environ["aiohttp.request"])
     except web.HTTPUnauthorized:
