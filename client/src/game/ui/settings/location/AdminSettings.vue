@@ -6,6 +6,7 @@ import { http } from "../../../../core/http";
 import { useModal } from "../../../../core/plugins/modals/plugin";
 import type { RoomInfo } from "../../../../dashboard/games/types";
 import { locationStore } from "../../../../store/location";
+import { playerSystem } from "../../../systems/players";
 import { playerState } from "../../../systems/players/state";
 import { uiState } from "../../../systems/ui/state";
 
@@ -16,8 +17,11 @@ const modals = useModal();
 
 const location = toRef(uiState.reactive, "openedLocationSettings");
 
+// Match the location bar: the DM viewing the room does not block archive/delete.
 const hasPlayers = computed(() =>
-    [...playerState.reactive.players.values()].some((p) => p.location === location.value),
+    [...playerState.reactive.players.values()].some(
+        (p) => p.location === location.value && p.name !== playerSystem.getCurrentPlayer()?.name,
+    ),
 );
 
 const name = computed({
@@ -86,7 +90,7 @@ async function onCloneClick(): Promise<void> {
                 <input :id="'rename-' + location" v-model="name" type="text" />
             </div>
         </div>
-        <div class="row">
+        <div class="row danger-actions">
             <div>
                 <button @click="onCloneClick">
                     {{ t("game.ui.settings.LocationBar.LocationAdminSettings.clone_this_location") }}
@@ -94,8 +98,9 @@ async function onCloneClick(): Promise<void> {
             </div>
             <div>
                 <button
-                    class="danger"
+                    class="danger-action"
                     :class="{ 'is-disabled': hasPlayers }"
+                    :disabled="hasPlayers"
                     :aria-disabled="hasPlayers"
                     :title="
                         hasPlayers
@@ -105,12 +110,14 @@ async function onCloneClick(): Promise<void> {
                     @click="archiveLocation"
                 >
                     {{ t("game.ui.settings.LocationBar.LocationAdminSettings.archive_this_location") }}
+                    <span v-if="hasPlayers" class="unavailable-tag">(unavailable — move players first)</span>
                 </button>
             </div>
             <div>
                 <button
-                    class="danger"
+                    class="danger-action danger-action-delete"
                     :class="{ 'is-disabled': hasPlayers }"
+                    :disabled="hasPlayers"
                     :aria-disabled="hasPlayers"
                     :title="
                         hasPlayers
@@ -120,6 +127,7 @@ async function onCloneClick(): Promise<void> {
                     @click="deleteLocation"
                 >
                     {{ t("game.ui.settings.LocationBar.LocationAdminSettings.delete_this_location") }}
+                    <span v-if="hasPlayers" class="unavailable-tag">(unavailable — move players first)</span>
                 </button>
             </div>
         </div>
@@ -127,7 +135,62 @@ async function onCloneClick(): Promise<void> {
 </template>
 
 <style scoped>
-.danger.is-disabled {
-    opacity: 0.6;
+.danger-actions {
+    align-items: stretch;
+}
+
+.danger-action {
+    /* High-contrast affordance: do not rely on red alone (color-vision friendly). */
+    color: #111;
+    background: repeating-linear-gradient(
+        -45deg,
+        #fff7e6,
+        #fff7e6 6px,
+        #ffe0a3 6px,
+        #ffe0a3 12px
+    );
+    border: 2px solid #111;
+    border-radius: 4px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    padding: 0.35rem 0.6rem;
+    cursor: pointer;
+}
+
+.danger-action-delete {
+    background: repeating-linear-gradient(
+        -45deg,
+        #f0f0f0,
+        #f0f0f0 6px,
+        #d0d0d0 6px,
+        #d0d0d0 12px
+    );
+    border-width: 3px;
+    border-style: double;
+}
+
+.danger-action:hover:not(:disabled) {
+    filter: contrast(1.05);
+}
+
+.danger-action.is-disabled,
+.danger-action:disabled {
+    color: #666;
+    background: #eee;
+    border-style: dashed;
+    border-width: 2px;
+    text-decoration: line-through;
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+.unavailable-tag {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: #444;
 }
 </style>

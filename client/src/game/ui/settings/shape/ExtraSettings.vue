@@ -87,10 +87,11 @@ const mapAudioMuted = computed(() => {
     return videoMediaShape.value?.mediaMuted ?? true;
 });
 
-function toggleMapAudioMuted(): void {
+function onMapAudioMutedChange(event: Event): void {
     const shape = videoMediaShape.value;
     if (shape === undefined) return;
-    shape.setMediaMuted(!shape.mediaMuted);
+    const checked = (event.target as HTMLInputElement).checked;
+    shape.setMediaMuted(checked);
 }
 
 async function uploadSvg(): Promise<void> {
@@ -237,7 +238,7 @@ async function applyDDraft(): Promise<void> {
                 id="edit_dialog-extra-map_audio"
                 type="checkbox"
                 :checked="mapAudioMuted"
-                @change="toggleMapAudioMuted"
+                @change="onMapAudioMutedChange"
             />
         </template>
         <template v-if="showSvgSection">

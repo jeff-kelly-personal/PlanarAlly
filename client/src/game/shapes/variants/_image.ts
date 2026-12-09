@@ -17,6 +17,8 @@ export abstract class IImage extends BaseRect {
     #loaded: boolean;
     #raf = 0;
     #trackingVideo = false;
+    /** Local mute preference; survives video loop restarts (not synced). */
+    #preferredMuted = true;
 
     constructor(
         img: AssetMedia,
@@ -51,14 +53,19 @@ export abstract class IImage extends BaseRect {
     }
 
     get mediaMuted(): boolean {
-        if (this.img instanceof HTMLVideoElement) return this.img.muted;
-        return true;
+        return this.#preferredMuted;
     }
 
     /** Local-only mute toggle (not synced; browsers require a gesture to unmute). */
     setMediaMuted(muted: boolean): void {
-        if (!(this.img instanceof HTMLVideoElement)) return;
+        this.#preferredMuted = muted;
+        if (!(this.img instanceof HTMLVideoElement)) {
+            notifyVideoMuteChanged();
+            return;
+        }
         this.img.muted = muted;
+        this.img.defaultMuted = muted;
+        this.img.volume = muted ? 0 : 1;
         if (!muted) {
             void this.img.play().catch(() => {
                 /* unmute may still need another gesture in strict browsers */
@@ -129,7 +136,8 @@ export abstract class IImage extends BaseRect {
 
     /** Replace the backing media element (used when promoting a failed image to video). */
     replaceMedia(media: AssetMedia): void {
-        this.#stopVideoLoop();
+        this.#disposeVideoMedia();
+        this.#preferredMuted = true;
         this.img = media;
         this.#loaded = false;
         bindMediaLoad(media, () => {
@@ -138,7 +146,8 @@ export abstract class IImage extends BaseRect {
     }
 
     protected changeImage(src: string, mediaKind?: unknown): void {
-        this.#stopVideoLoop();
+        this.#disposeVideoMedia();
+        this.#preferredMuted = true;
         this.#loaded = false;
         const preferVideo = isVideoMediaKind(mediaKind) || isVideoMediaKind(this.options?.mediaKind);
         this.img = createAssetMedia(src, this.w, this.h, { mediaKind: preferVideo ? "video" : mediaKind });
@@ -150,8 +159,10 @@ export abstract class IImage extends BaseRect {
     #startVideoLoop(): void {
         if (!(this.img instanceof HTMLVideoElement)) return;
         this.#stopVideoLoop();
-        // Keep muted by default so autoplay works; unmute via UI after a gesture.
-        this.img.muted = true;
+        // Honor local mute preference; default muted so autoplay is allowed.
+        this.img.muted = this.#preferredMuted;
+        this.img.defaultMuted = this.#preferredMuted;
+        this.img.volume = this.#preferredMuted ? 0 : 1;
         trackVideoShape(this.id);
         this.#trackingVideo = true;
         notifyVideoMuteChanged();
@@ -174,6 +185,21 @@ export abstract class IImage extends BaseRect {
         if (this.#trackingVideo) {
             untrackVideoShape(this.id);
             this.#trackingVideo = false;
+        }
+    }
+
+    /** Pause/mute before dropping a video element so detached media cannot keep playing audio. */
+    #disposeVideoMedia(): void {
+        this.#stopVideoLoop();
+        if (!(this.img instanceof HTMLVideoElement)) return;
+        try {
+            this.img.pause();
+            this.img.muted = true;
+            this.img.volume = 0;
+            this.img.removeAttribute("src");
+            this.img.load();
+        } catch {
+            /* ignore dispose errors from already-detached media */
         }
     }
 }

@@ -3,6 +3,8 @@ import { reactive } from "vue";
 import type { LocalId } from "../../../core/id";
 import { getShape } from "../../id";
 import type { IShape } from "../../interfaces/shape";
+import { floorSystem } from "../../systems/floors";
+import { floorState } from "../../systems/floors/state";
 
 /** Local-only map video audio tracking (not synced to other clients). */
 export const mapMediaAudioState = reactive({
@@ -26,13 +28,41 @@ function asVideoMediaShape(shape: IShape | undefined): VideoMediaShape | undefin
     return candidate;
 }
 
-function refreshUnmutedCount(): void {
-    let unmuted = 0;
+function collectVideoShapes(): VideoMediaShape[] {
+    const found: VideoMediaShape[] = [];
+    const seen = new Set<LocalId>();
+
     for (const id of videoIds) {
         const shape = asVideoMediaShape(getShape(id));
-        if (shape !== undefined && !shape.mediaMuted) unmuted++;
+        if (shape === undefined) continue;
+        found.push(shape);
+        seen.add(shape.id);
+    }
+
+    // Also scan floors in case tracking drifted after map reloads / media swaps.
+    for (const floor of floorState.raw.floors) {
+        for (const layer of floorSystem.getLayers(floor)) {
+            for (const shape of layer.getShapes({ onlyInView: false })) {
+                if (seen.has(shape.id)) continue;
+                const video = asVideoMediaShape(shape);
+                if (video === undefined) continue;
+                found.push(video);
+                seen.add(video.id);
+                trackVideoShape(video.id);
+            }
+        }
+    }
+
+    return found;
+}
+
+function refreshUnmutedCount(): void {
+    let unmuted = 0;
+    for (const shape of collectVideoShapes()) {
+        if (!shape.mediaMuted) unmuted++;
     }
     mapMediaAudioState.unmutedCount = unmuted;
+    mapMediaAudioState.videoCount = videoIds.size;
 }
 
 export function trackVideoShape(id: LocalId): void {
@@ -55,12 +85,12 @@ export function notifyVideoMuteChanged(): void {
     refreshUnmutedCount();
 }
 
-/** Mute all tracked videos if any are unmuted; otherwise unmute all. */
+/** Mute all videos if any are unmuted; otherwise unmute all. */
 export function toggleAllMapMediaMuted(): void {
-    const mute = mapMediaAudioState.unmutedCount > 0;
-    for (const id of [...videoIds]) {
-        const shape = asVideoMediaShape(getShape(id));
-        shape?.setMediaMuted(mute);
+    const shapes = collectVideoShapes();
+    const mute = shapes.some((shape) => !shape.mediaMuted);
+    for (const shape of shapes) {
+        shape.setMediaMuted(mute);
     }
     refreshUnmutedCount();
 }
