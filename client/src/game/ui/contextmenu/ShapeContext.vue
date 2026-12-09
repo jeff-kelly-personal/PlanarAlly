@@ -24,6 +24,7 @@ import type { Floor, LayerName } from "../../models/floor";
 import { ToolMode } from "../../models/tools";
 import { fromSystemForm, instantiateCompactForm } from "../../shapes/transformations";
 import { deleteShapes } from "../../shapes/utils";
+import { getFocusedVideoMediaShape } from "../../shapes/variants/mediaAudio";
 import { accessSystem } from "../../systems/access";
 import { sendCreateCharacter } from "../../systems/characters/emits";
 import { floorSystem } from "../../systems/floors";
@@ -475,6 +476,13 @@ function mirrorShape(): boolean {
     return true;
 }
 
+function toggleMapAudio(): boolean {
+    const shape = getFocusedVideoMediaShape(selectedState.reactive.focus);
+    if (shape === undefined) return false;
+    shape.setMediaMuted(!shape.mediaMuted);
+    return true;
+}
+
 const activeLayer = floorState.currentLayer as ComputedRef<ILayer>;
 const activeLocation = toRef(locationSettingsState.reactive, "activeLocation");
 const currentFloorIndex = toRef(floorState.reactive, "floorIndex");
@@ -589,6 +597,16 @@ const sections = computed(() => {
             title: t("game.ui.selection.ShapeContext.mirror"),
             action: mirrorShape,
         });
+    }
+
+    if (hasSingleSelection.value) {
+        const videoShape = getFocusedVideoMediaShape(selectedState.reactive.focus);
+        if (videoShape !== undefined) {
+            rootGroupA.push({
+                title: videoShape.mediaMuted ? "Unmute map audio" : "Mute map audio",
+                action: toggleMapAudio,
+            });
+        }
     }
 
     if (hasSingleSelection.value) {

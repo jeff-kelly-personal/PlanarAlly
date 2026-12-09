@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 
 import { baseAdjust } from "../../../core/http";
 import { ToolMode, ToolName } from "../../models/tools";
+import { mapMediaAudioState, toggleAllMapMediaMuted } from "../../shapes/variants/mediaAudio";
 import { accessState } from "../../systems/access/state";
 import { floorSystem } from "../../systems/floors";
 import { gameSystem } from "../../systems/game";
@@ -84,6 +85,9 @@ function toggleLoS(): void {
     locationSettingsState.mutableReactive.losOverwritten = !locationSettingsState.raw.losOverwritten;
     floorSystem.invalidateLightAllFloors();
 }
+
+const hasMapVideo = computed(() => mapMediaAudioState.videoCount > 0);
+const mapAudioUnmuted = computed(() => mapMediaAudioState.unmutedCount > 0);
 </script>
 
 <template>
@@ -134,6 +138,15 @@ function toggleLoS(): void {
                     >
                         {{ t("game.ui.tools.tools.INI") }}
                     </div>
+                </div>
+                <div
+                    v-if="hasMapVideo"
+                    id="tool-status-map-audio"
+                    :class="{ active: mapAudioUnmuted }"
+                    title="Toggle animated map audio (this browser only)"
+                    @click="toggleAllMapMediaMuted"
+                >
+                    AUD
                 </div>
                 <div style="flex-grow: 1"></div>
                 <div id="tool-status-modes" :title="t('game.ui.tools.tools.change_mode')" @click="toggleActiveMode">
@@ -208,11 +221,13 @@ function toggleLoS(): void {
     #tool-status {
         display: flex;
 
-        #tool-status-toggles {
+        #tool-status-toggles,
+        #tool-status-map-audio {
             padding-top: 0.3em;
             display: flex;
 
-            > div {
+            > div,
+            &#tool-status-map-audio {
                 margin: 0 0.5rem;
                 background-color: rgba(0, 0, 0, 0.25);
                 padding: 5px;
@@ -234,6 +249,10 @@ function toggleLoS(): void {
                     color: #e74c3c;
                 }
             }
+        }
+
+        #tool-status-map-audio {
+            align-self: flex-start;
         }
 
         #tool-status-modes {

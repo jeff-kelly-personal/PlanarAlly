@@ -36,3 +36,17 @@ Set `PA_ANIMATED_MAPS=1` then use **Load into PlanarAlly** on a `.webm`/`.mp4`
 
 Without this fork (or with `PA_ANIMATED_MAPS` unset), the app keeps substituting
 the best static sibling image.
+
+## Map audio
+
+Videos start **muted** so the browser allows autoplay. Audio is local to each
+client (not synced).
+
+To unmute after a map loads:
+
+1. Click **AUD** next to the tool-mode toggles (bottom-right). Active/green means
+   unmuted.
+2. Or right-click a selected video `assetrect` → **Unmute map audio**.
+3. Or open shape Extra settings → **Mute video** checkbox.
+
+Click **AUD** again (or Mute) to silence it.

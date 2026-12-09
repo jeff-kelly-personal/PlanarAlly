@@ -10,11 +10,13 @@ import type { ShapeProperties } from "../../systems/properties/types";
 
 import { BaseRect } from "./baseRect";
 import { type AssetMedia, bindMediaLoad, createAssetMedia, isVideoMediaKind } from "./media";
+import { notifyVideoMuteChanged, trackVideoShape, untrackVideoShape } from "./mediaAudio";
 
 export abstract class IImage extends BaseRect {
     img: AssetMedia;
     #loaded: boolean;
     #raf = 0;
+    #trackingVideo = false;
 
     constructor(
         img: AssetMedia,
@@ -43,6 +45,27 @@ export abstract class IImage extends BaseRect {
     }
 
     readonly isClosed = true;
+
+    get hasVideoMedia(): boolean {
+        return this.img instanceof HTMLVideoElement;
+    }
+
+    get mediaMuted(): boolean {
+        if (this.img instanceof HTMLVideoElement) return this.img.muted;
+        return true;
+    }
+
+    /** Local-only mute toggle (not synced; browsers require a gesture to unmute). */
+    setMediaMuted(muted: boolean): void {
+        if (!(this.img instanceof HTMLVideoElement)) return;
+        this.img.muted = muted;
+        if (!muted) {
+            void this.img.play().catch(() => {
+                /* unmute may still need another gesture in strict browsers */
+            });
+        }
+        notifyVideoMuteChanged();
+    }
 
     setLoaded(): void {
         // Late image loading affects floor lighting
@@ -127,6 +150,11 @@ export abstract class IImage extends BaseRect {
     #startVideoLoop(): void {
         if (!(this.img instanceof HTMLVideoElement)) return;
         this.#stopVideoLoop();
+        // Keep muted by default so autoplay works; unmute via UI after a gesture.
+        this.img.muted = true;
+        trackVideoShape(this.id);
+        this.#trackingVideo = true;
+        notifyVideoMuteChanged();
         const tick = (): void => {
             if (!(this.img instanceof HTMLVideoElement)) return;
             this.layer?.invalidate(true);
@@ -142,6 +170,10 @@ export abstract class IImage extends BaseRect {
         if (this.#raf) {
             cancelAnimationFrame(this.#raf);
             this.#raf = 0;
+        }
+        if (this.#trackingVideo) {
+            untrackVideoShape(this.id);
+            this.#trackingVideo = false;
         }
     }
 }

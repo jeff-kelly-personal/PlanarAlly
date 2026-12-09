@@ -17,6 +17,7 @@ import type { IAsset } from "../../../interfaces/shapes/asset";
 import type { DDraftData } from "../../../models/ddraft";
 import { LayerName } from "../../../models/floor";
 import { Circle } from "../../../shapes/variants/circle";
+import { getFocusedVideoMediaShape, mapMediaAudioState } from "../../../shapes/variants/mediaAudio";
 import { Polygon } from "../../../shapes/variants/polygon";
 import { accessSystem } from "../../../systems/access";
 import { pickAsset } from "../../../systems/assets/ui";
@@ -77,6 +78,20 @@ const hasPath = computed(() => {
     return false;
 });
 const showSvgSection = computed(() => gameState.reactive.isDm && activeShapeStore.state.type === "assetrect");
+
+const videoMediaShape = computed(() => getFocusedVideoMediaShape(activeShapeStore.state.id ?? undefined));
+const showMapAudioSection = computed(() => videoMediaShape.value !== undefined);
+const mapAudioMuted = computed(() => {
+    // Depend on reactive audio state so the checkbox updates after toggle.
+    void mapMediaAudioState.unmutedCount;
+    return videoMediaShape.value?.mediaMuted ?? true;
+});
+
+function toggleMapAudioMuted(): void {
+    const shape = videoMediaShape.value;
+    if (shape === undefined) return;
+    shape.setMediaMuted(!shape.mediaMuted);
+}
 
 async function uploadSvg(): Promise<void> {
     const svgAssetId = await pickAsset();
@@ -215,6 +230,16 @@ async function applyDDraft(): Promise<void> {
 
 <template>
     <div class="panel restore-panel">
+        <template v-if="showMapAudioSection">
+            <div class="spanrow header">Map audio</div>
+            <label for="edit_dialog-extra-map_audio">Mute video (this browser only)</label>
+            <input
+                id="edit_dialog-extra-map_audio"
+                type="checkbox"
+                :checked="mapAudioMuted"
+                @change="toggleMapAudioMuted"
+            />
+        </template>
         <template v-if="showSvgSection">
             <div class="spanrow header">
                 {{ t("game.ui.selection.edit_dialog.extra.lighting_vision") }}
